@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Scroll Scrub Frames + City Image + Weather</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Anton&display=swap" rel="stylesheet">
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #111;
+      color: #fff;
+      overflow-x: hidden;
+    }
+
+    .scroller { height: 300vh; }
+
+    .video-wrap {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    #main-title {
+      position: absolute;
+      top: -90px;
+      left: 50%;
+      transform: translateX(-50%) scale(1);
+      font-family: 'Anton', sans-serif;
+      font-size: 10vw;
+      color: white;
+      z-index: 20;
+      white-space: nowrap;
+      pointer-events: none;
+      transition: none;
+    }
+
+    /* 🚀 Satellite styling */
+    #satellite {
+      position: absolute;
+      top: 50%;
+      right: -400px; /* Start off-screen to the right */
+      font-family: monospace;
+      font-size: 6px;
+      color: white;
+      line-height: 0.8;
+      white-space: pre;
+      z-index: 15;
+      opacity: 1;
+      text-shadow: 0 0 8px rgba(255, 255, 255, 0.9),
+                   0 0 16px rgba(255, 255, 255, 0.7),
+                   0 0 24px rgba(255, 255, 255, 0.5);
+      transition: none;
+      transform: translateY(-50%);
+      will-change: right;
+    }
+
+    /* Search bar */
+    .search-bar {
+      position: absolute;
+      top: 5%;
+      left: 5%;
+      display: flex;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(8px);
+      padding: 10px 15px;
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      opacity: 0;
+      transform: scale(0.7);
+      transition: all 0.6s ease;
+      z-index: 10;
+    }
+
+    .search-bar.show { opacity: 1; transform: scale(1); }
+
+    .search-bar input {
+      flex: 1;
+      padding: 10px;
+      border-radius: 12px;
+      border: 2px solid rgba(255, 255, 255, 0.4);
+      background: rgba(255, 255, 255, 0.2);
+      color: white;
+      font-size: 16px;
+      outline: none;
+    }
+
+    .search-bar input::placeholder { color: rgba(255, 255, 255, 0.8); }
+
+    .search-bar button {
+      padding: 10px 16px;
+      border-radius: 12px;
+      border: none;
+      background: rgba(255, 255, 255, 0.3);
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .search-bar button:hover { background: rgba(255, 255, 255, 0.5); }
+
+    /* Default weather cards */
+    .default-weather-container {
+      position: absolute;
+      top: 15%;
+      left: 5%;
+      display: flex;
+      gap: 15px;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      z-index: 10;
+    }
+
+    .default-weather-container.show { opacity: 1; }
+
+    .default-weather-card {
+      padding: 10px 15px;
+      background: rgba(255, 255, 255, 0.05);
+      backdrop-filter: blur(8px);
+      border-radius: 15px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      text-align: center;
+      min-width: 120px;
+    }
+
+    .default-weather-card h3 { margin: 0 0 5px 0; font-size: 1.2rem; }
+    .default-weather-card p { margin: 0; font-size: 1rem; font-weight: bold; }
+
+    /* City result */
+    .city-result {
+      position: absolute;
+      top: 25%;
+      left: 5%;
+      width: 340px;
+      background: rgba(0,0,0,0.5);
+      border-radius: 15px;
+      padding: 10px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      opacity: 0;
+      transform: scale(0.9);
+      transition: opacity 0.5s ease, transform 0.5s ease;
+      z-index: 10;
+    }
+
+    .city-result.show { opacity: 1; transform: scale(1); }
+
+    .city-image {
+      width: 100%;
+      height: 200px;
+      border-radius: 12px;
+      background-size: cover;
+      background-position: center;
+      margin-bottom: 10px;
+    }
+
+    .weather-info { text-align: center; display: flex; flex-direction: column; gap: 4px; }
+    .weather-info h2 { margin: 5px 0; font-size: 1.5rem; font-weight: bold; }
+    .weather-info p { margin: 0; font-size: 1rem; }
+    .weather-icon { width: 40px; height: 40px; display: none; margin-top: 5px; }
+
+    .coastal-weather-icon { position: absolute; width: 50px; height: 50px; display: none; z-index: 10; transform: translate(-50%, -50%); cursor: pointer; }
+
+    .weather-tooltip {
+      position: absolute;
+      padding: 8px 12px;
+      background: rgba(0, 0, 0, 0.7);
+      color: white;
+      border-radius: 8px;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s ease;
+      z-index: 20;
+    }
+    .weather-tooltip.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="scroller">
+    <div class="video-wrap">
+      <canvas id="frameCanvas"></canvas>
+
+      <h1 id="main-title">SIREN.EXE</h1>
+
+      <pre id="satellite">
+                      .....                                                                                        
+                    ...*##=....                                                                                    
+                   ..-#######+:..                                                                                  
+                  ..*####*####*##=...                                                                              
+                ..:####*#########***+...                                                                           
+                .+#########*#########**+:...                                                                       
+             ...*#############*########*+=-:....                                                                   
+            ..=####*##############*####**+=-:::.....                         .. ......                             
+           ..*#######################*####*+=--::::...                   ....:.:+=*-::....                         
+           .=#############*#########*###*###*++=--::::....          .......=..:+#+*+#=-:.                          
+              ..=############*####*##***#######*+=----=++...:. ....=*+=:-:--+#%%%*+*++-...                         
+                ...:+############*****##########*+=---=-..**:.::-%*#:-==+*%%%%%%#%%##+*-..                         
+                   ....:+##########****#########*+=---...::.+*-:+*%%+++*+#%%%%######*+:..                          
+                        ...-+#####****##########**=-:...::.-+==**##%+=-+*=*########*=....                          
+                            ...-+*****###########*++-:.:-:-=+**++####*############+....                            
+                                ...-+*###########-:*###+--+*=----=###%#+####*==**=...                              
+                                      .=#######*..===---==----+++*#*##%%%###**=...                                 
+                                      ..::-+##=::+-=*----=--+**#######%%##%%-##*=....                             
+                                    ...::::---::--+*++--=***###*####+==+***+*#######+:.                            
+                                   ..:::::::-:-=**+=++++*###*#####***###===############*=..                        
+                                   .:-----=-=*#%##++++#%#*##########*=+++##################=:...                   
+                                   ..+*+++**###**###-:++#########+.:...+######################*-....               
+                                     -**##*++#%%#%#***++******=......=##############****#######***=....            
+                                     .-+**#+*##%###*:---........   .*##########*##***#*######********+:..          
+                                      .-+*###**++=-==---..         ..:+######******##########*********=..          
+                                      ..:*##*++=--===--:..            ...-+*****#############*******+...           
+                                        ..-++=-:--++==-..                 ...-+###############*****:..             
+                                          ...-:::=++=-..                     ....=*##########****=..               
+                                              .   ....                            ...=######*#*+....               
+                                                                                       ..+###*...                  
+                                                                                         ........                  
+      </pre>
+
+      <div class="search-bar">
+        <input type="text" placeholder="Enter city name" />
+        <button>Search</button>
+      </div>
+
+      <div class="default-weather-container">
+        <div class="default-weather-card">
+          <h3 id="delhi-name"></h3>
+          <p id="delhi-temp"></p>
+        </div>
+        <div class="default-weather-card">
+          <h3 id="mumbai-name"></h3>
+          <p id="mumbai-temp"></p>
+        </div>
+      </div>
+
+      <div class="city-result">
+        <div class="city-image"></div>
+        <div class="weather-info">
+          <h2 class="city"></h2>
+          <p class="temp"></p>
+          <p class="humidity"></p>
+          <p class="wind"></p>
+          <p class="time"></p>
+          <img class="weather-icon" src="" alt="Weather Icon">
+        </div>
+      </div>
+
+      <div id="coastal-icons-container"></div>
+      <div id="weather-tooltip" class="weather-tooltip"></div>
+    </div>
+  </div>
+
+  <script>
+  (function(){
+    const canvas = document.getElementById("frameCanvas");
+    const ctx = canvas.getContext("2d");
+    const frameCount = 201; 
+    const framePath = (i) => `frames/frame_${String(i).padStart(4,'0')}.jpg`;
+    const images = [];
+    for (let i = 1; i <= frameCount; i++) {
+      const img = new Image();
+      img.src = framePath(i);
+      if (i === 1) img.onload = () => drawFrame(img);
+      images.push(img);
+    }
+
+    function drawFrame(image){
+      canvas.width = image.width;
+      canvas.height = image.height;
+      ctx.drawImage(image, 0, 0);
+    }
+
+    let scrollFraction = 0;
+    let requestId;
+    const mainTitle = document.getElementById("main-title");
+    const satellite = document.getElementById("satellite");
+    const searchBar = document.querySelector(".search-bar");
+    const defaultWeatherContainer = document.querySelector(".default-weather-container");
+    const cityResult = document.querySelector(".city-result");
+    const cityImage = document.querySelector(".city-image");
+
+    // Original image dimensions from frame_0201.jpg
+    const originalImageWidth = 1920;
+    const originalImageHeight = 1080;
+
+    const coastalStates = [
+       { name: "Gujarat", city: "Ahmedabad", x: 740, y: 580 },
+      { name: "Maharashtra", city: "Mumbai", x: 870, y: 680 },
+      { name: "Goa", city: "Panaji", x: 850, y: 850 },
+      { name: "Karnataka", city: "Mangaluru", x: 900, y: 950 },
+      { name: "Kerala", city: "Kochi", x: 1000, y: 1045 },
+      { name: "Tamil Nadu", city: "Chennai", x: 1130, y: 1009 },
+      { name: "Andhra Pradesh", city: "Visakhapatnam", x: 1310, y: 680 },
+      { name: "Odisha", city: "Bhubaneswar", x: 1400, y: 600 },
+      { name: "West Bengal", city: "Kolkata", x: 1470, y: 510 },
+
+    ];
+
+    let coastalWeatherIcons = [];
+    let coastalWeatherData = {};
+    const coastalIconsContainer = document.getElementById("coastal-icons-container");
+    const weatherTooltip = document.getElementById("weather-tooltip");
+    
+    function updateFrame(){
+      const index = Math.min(frameCount - 1, Math.floor(scrollFraction * frameCount));
+      const frame = images[index];
+      if (frame && frame.complete) {
+        drawFrame(frame);
+      }
+
+      if (scrollFraction >= 0.99) { 
+        coastalWeatherIcons.forEach(icon => {
+          icon.style.left = (icon.dataset.x / originalImageWidth) * canvas.width + 'px';
+          icon.style.top = (icon.dataset.y / originalImageHeight) * canvas.height + 'px';
+          icon.style.display = "inline-block";
+        });
+      } else {
+        coastalWeatherIcons.forEach(icon => {
+          icon.style.display = "none";
+        });
+      }
+
+      requestId = null;
+    }
+
+    window.addEventListener("scroll", () => {
+      const scroller = document.querySelector(".scroller");
+      const scrollHeight = scroller.offsetHeight - window.innerHeight;
+      scrollFraction = Math.min(window.scrollY / scrollHeight, 1);
+
+      if (!requestId) {
+        requestId = requestAnimationFrame(updateFrame);
+      }
+
+      const mainTitleAnimationEnd = 0.3;
+
+      // 1. SIREN.EXE Title Animation
+      if (scrollFraction <= mainTitleAnimationEnd) {
+        const progress = scrollFraction / mainTitleAnimationEnd;
+        mainTitle.style.transform = `translateX(-50%) scale(${1 - progress})`;
+        mainTitle.style.opacity = 1 - progress;
+      } else {
+        mainTitle.style.opacity = 0;
+      }
+      
+      // 2. Satellite Animation - Fixed to move at the correct speed
+      // Calculate position based on scroll progress
+      const travelProgress = scrollFraction % 1; // Removed the *2 multiplier
+      const travelDistance = window.innerWidth + 800; // Total distance to travel
+      let satelliteRight = -400 + (travelProgress * travelDistance);
+      
+      // Reset position when it goes completely off-screen to the left
+      if (satelliteRight > window.innerWidth + 400) {
+        satelliteRight = -400;
+      }
+      
+      satellite.style.right = `${satelliteRight}px`;
+      satellite.style.opacity = 1;
+
+      // Show/hide UI elements based on scroll position
+      if (scrollFraction >= 1) {
+        searchBar.classList.add("show");
+        defaultWeatherContainer.classList.add("show");
+      } else {
+        searchBar.classList.remove("show");
+        defaultWeatherContainer.classList.remove("show");
+        cityResult.classList.remove("show");
+      }
+    });
+
+    // Set initial satellite position on page load
+    window.addEventListener("load", () => {
+      satellite.style.right = "-400px"; // Start off-screen to the right
+      satellite.style.top = "50%";
+      satellite.style.transform = "translateY(-50%)";
+    });
+
+    const unsplashAccessKey = "1mAJKwTQSN2qOlw7KRh2E2N_BLaShMgfLGGXap7uOW0"; 
+    const weatherApiKey = "8114d45a13f52453a20528e7e9982fcf"; 
+    const weatherApiUrl = "https://api.openweathermap.org/data/2.5/weather?q=";
+
+    const searchBox = document.querySelector(".search-bar input");
+    const searchBtn = document.querySelector(".search-bar button");
+
+    async function getCityImage(city) {
+      try {
+        const res = await fetch(`https://api.unsplash.com/search/photos?query=${city}&client_id=${unsplashAccessKey}&orientation=landscape`);
+        const data = await res.json();
+        if (data.results.length > 0) {
+          cityImage.style.backgroundImage = `url(${data.results[0].urls.regular})`;
+        } else {
+          cityImage.style.backgroundImage = "none";
+        }
+      } catch (err) {
+        console.error("Error fetching city image:", err);
+      }
+    }
+
+    async function getWeather(city) {
+      try {
+        const res = await fetch(`${weatherApiUrl}${city}&appid=${weatherApiKey}&units=metric`);
+        const data = await res.json();
+        if (data.cod !== 200) { alert("City not found!"); return; }
+        document.querySelector(".city").textContent = data.name;
+        document.querySelector(".temp").textContent = `${data.main.temp}°C`;
+        document.querySelector(".humidity").textContent = `Humidity: ${data.main.humidity}%`;
+        document.querySelector(".wind").textContent = `Wind: ${data.wind.speed} km/hr`;
+        const timezoneOffset = data.timezone;
+        const localTime = new Date();
+        const localTimezoneOffset = localTime.getTimezoneOffset() * 60;
+        const cityTimeInMilliseconds = localTime.getTime() + (timezoneOffset + localTimezoneOffset) * 1000;
+        const cityTime = new Date(cityTimeInMilliseconds);
+        document.querySelector(".time").textContent = `Time: ${cityTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        const cityWeatherIcon = document.querySelector(".weather-icon");
+        cityWeatherIcon.src = `http://openweathermap.org/img/wn/${data.weather[0].icon}.png`;
+        cityWeatherIcon.style.display = "inline-block";
+        cityResult.classList.add("show");
+      } catch (err) {
+        console.error("Error fetching weather for city:", err);
+        alert("Error fetching weather");
+      }
+    }
+
+    function searchCity(){
+      const city = searchBox.value.trim();
+      if (city) {
+        getCityImage(city);
+        getWeather(city);
+      }
+    }
+
+    searchBtn.addEventListener("click", searchCity);
+    searchBox.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") searchCity();
+    });
+
+    async function getCoastalWeatherIcons() {
+      for (const state of coastalStates) {
+        try {
+          const res = await fetch(`${weatherApiUrl}${state.city}&appid=${weatherApiKey}&units=metric`);
+          const data = await res.json();
+          if (data.cod === 200) {
+            const iconUrl = `http://openweathermap.org/img/wn/${data.weather[0].icon}.png`;
+            const icon = document.createElement('img');
+            icon.src = iconUrl;
+            icon.alt = `${state.name} Weather`;
+            icon.className = 'coastal-weather-icon';
+            icon.dataset.x = state.x;
+            icon.dataset.y = state.y;
+            icon.dataset.name = state.city;
+            icon.dataset.wind = data.wind.speed;
+            coastalWeatherData[state.city] = { windSpeed: data.wind.speed, temp: data.main.temp };
+            icon.addEventListener('mouseover', (e) => {
+                const iconX = e.target.offsetLeft;
+                const iconY = e.target.offsetTop;
+                const stateData = coastalWeatherData[e.target.dataset.name];
+                if (stateData) {
+                    weatherTooltip.textContent = `${e.target.dataset.name}: ${stateData.windSpeed} km/hr`;
+                    weatherTooltip.style.left = `${iconX + 30}px`;
+                    weatherTooltip.style.top = `${iconY - 15}px`;
+                    weatherTooltip.classList.add('visible');
+                }
+            });
+            icon.addEventListener('mouseout', () => { weatherTooltip.classList.remove('visible'); });
+            icon.addEventListener('click', () => {
+                const cityName = icon.dataset.name;
+                getCityImage(cityName);
+                getWeather(cityName);
+            });
+            coastalIconsContainer.appendChild(icon);
+            coastalWeatherIcons.push(icon);
+          }
+        } catch (err) {
+          console.error(`Error fetching weather for ${state.name}:`, err);
+        }
+      }
+    }
+
+    async function getDefaultWeather() {
+      const cities = ["Delhi", "Mumbai"];
+      for (const city of cities) {
+        try {
+          const res = await fetch(`${weatherApiUrl}${city}&appid=${weatherApiKey}&units=metric`);
+          const data = await res.json();
+          if (data.cod === 200) {
+            const nameElement = document.getElementById(`${city.toLowerCase()}-name`);
+            const tempElement = document.getElementById(`${city.toLowerCase()}-temp`);
+            nameElement.textContent = data.name;
+            tempElement.textContent = `${data.main.temp}°C`;
+          }
+        } catch (err) {
+          console.error(`Error fetching weather for ${city}:`, err);
+        }
+      }
+    }
+
+    getCoastalWeatherIcons();
+    getDefaultWeather();
+  })();
+  </script>
+</body>
+</html>
