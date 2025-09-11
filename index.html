@@ -300,10 +300,10 @@
     const originalImageHeight = 1080;
 
     const coastalStates = [
-       { name: "Gujarat", city: "Ahmedabad", x: 740, y: 580 },
+       { name: "Gujarat", city: "Ahmedabad", x: 840, y: 450 },
       { name: "Maharashtra", city: "Mumbai", x: 870, y: 680 },
-      { name: "Goa", city: "Panaji", x: 850, y: 850 },
-      { name: "Karnataka", city: "Mangaluru", x: 900, y: 950 },
+      { name: "Goa", city: "Panaji", x: 920, y: 850 },
+      { name: "Karnataka", city: "Mangaluru", x: 950, y: 950 },
       { name: "Kerala", city: "Kochi", x: 1000, y: 1045 },
       { name: "Tamil Nadu", city: "Chennai", x: 1130, y: 1009 },
       { name: "Andhra Pradesh", city: "Visakhapatnam", x: 1310, y: 680 },
@@ -374,7 +374,10 @@
       satellite.style.opacity = 1;
 
       // Show/hide UI elements based on scroll position
-      if (scrollFraction >= 1) {
+      // Fixed the condition to properly detect when scrolled all the way down
+      const isScrolledToBottom = window.innerHeight + window.scrollY >= document.body.offsetHeight - 10;
+      
+      if (isScrolledToBottom) {
         searchBar.classList.add("show");
         defaultWeatherContainer.classList.add("show");
       } else {
